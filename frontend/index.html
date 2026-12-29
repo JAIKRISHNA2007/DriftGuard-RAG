@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DriftGuard — API Changelog & Migration RAG</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">DG</span>
+        <div>
+          <h1>DriftGuard</h1>
+          <p class="subtitle">Version-aware hybrid RAG for API release notes, migrations &amp; advisories</p>
+        </div>
+      </div>
+      <div class="status-pill" id="healthStatus">Loading index...</div>
+    </div>
+    <nav class="tabs" aria-label="Primary navigation">
+      <button class="tab active" data-tab="ask">Ask</button>
+      <button class="tab" data-tab="documents">Documents</button>
+      <button class="tab" data-tab="experiments">Experiments</button>
+      <button class="tab" data-tab="architecture">Architecture</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- ASK TAB -->
+    <section id="tab-ask" class="panel active">
+      <form id="queryForm" class="card">
+        <label for="questionInput" class="label">Ask about breaking changes, migrations, security advisories, or lifecycle policies</label>
+        <textarea
+          id="questionInput"
+          rows="3"
+          placeholder="Example: What changed in webhook signatures between v2 and v3?"
+          required
+        ></textarea>
+
+        <div class="controls-row">
+          <label class="field">
+            <span>API Version</span>
+            <select id="versionSelect">
+              <option value="all">All versions</option>
+              <option value="v1">v1.x</option>
+              <option value="v2">v2.x</option>
+              <option value="v3">v3.x</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Category</span>
+            <select id="categorySelect">
+              <option value="all">All categories</option>
+              <option value="release_notes">Release notes</option>
+              <option value="migration">Migration guide</option>
+              <option value="security">Security advisories</option>
+              <option value="policy">Deprecation policy</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Retrieval</span>
+            <select id="retrievalSelect">
+              <option value="hybrid">Hybrid (FAISS + BM25 RRF)</option>
+              <option value="vector">Vector only (FAISS)</option>
+              <option value="bm25">Keyword only (BM25)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>LLM Provider</span>
+            <select id="providerSelect">
+              <option value="auto">Auto fallback</option>
+              <option value="gemini">Gemini</option>
+              <option value="groq">Groq</option>
+              <option value="local_hf">Local Hugging Face</option>
+              <option value="extractive">Extractive fallback</option>
+            </select>
+          </label>
+
+          <button type="submit" class="btn primary" id="askBtn">Ask</button>
+        </div>
+
+        <div class="examples">
+          <span>Try:</span>
+          <button type="button" class="chip" data-q="What breaks when upgrading authentication from v2 to v3?">Auth v2 → v3</button>
+          <button type="button" class="chip" data-q="What does CVE-2025-4189 affect and how do I fix it?">CVE-2025-4189</button>
+          <button type="button" class="chip" data-q="What is the sunset date for NovaPay API v2.x?">v2.x sunset date</button>
+          <button type="button" class="chip" data-q="What error code is returned if Idempotency-Key is missing in v3?">Error E4007</button>
+          <button type="button" class="chip" data-q="Does NovaPay support GraphQL subscriptions in Tokyo?">Out-of-scope test</button>
+        </div>
+      </form>
+
+      <div id="answerSection" class="hidden">
+        <div class="card">
+          <div class="answer-meta">
+            <span id="confidenceBadge" class="badge">GROUNDED</span>
+            <span id="providerMeta" class="meta-text"></span>
+            <span id="latencyMeta" class="meta-text"></span>
+          </div>
+          <div id="answerBody" class="answer-body"></div>
+          <div id="citationsRow" class="citations-row"></div>
+        </div>
+
+        <details class="card" open>
+          <summary class="details-summary">Retrieved Evidence &amp; Ranking Trace (<span id="chunkCount">0</span> chunks)</summary>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th>Page</th>
+                  <th>Matched By</th>
+                  <th>Vec Rank / Score</th>
+                  <th>BM25 Rank</th>
+                  <th>RRF</th>
+                  <th>Excerpt</th>
+                </tr>
+              </thead>
+              <tbody id="evidenceTableBody"></tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- DOCUMENTS TAB -->
+    <section id="tab-documents" class="panel">
+      <div class="card">
+        <h2>Upload &amp; Index Document</h2>
+        <p class="muted">Supported formats: PDF, DOCX, TXT, and Markdown (.md). Uploaded files are chunked, embedded with <code>BAAI/bge-small-en-v1.5</code>, and added to FAISS + BM25.</p>
+        <form id="uploadForm" class="upload-row">
+          <input type="file" id="fileInput" accept=".pdf,.docx,.txt,.md" required />
+          <button type="submit" class="btn primary">Upload &amp; Re-index</button>
+          <button type="button" class="btn secondary" id="reindexBtn">Rebuild Index</button>
+        </form>
+        <p id="uploadMessage" class="muted"></p>
+      </div>
+
+      <div class="card">
+        <h2>Indexed Corpus</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Filename</th>
+                <th>Type</th>
+                <th>Category</th>
+                <th>API Versions</th>
+                <th>Pages</th>
+                <th>Size</th>
+              </tr>
+            </thead>
+            <tbody id="documentsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Configured LLM Providers</h2>
+        <ul id="providersList" class="simple-list"></ul>
+      </div>
+    </section>
+
+    <!-- EXPERIMENTS TAB -->
+    <section id="tab-experiments" class="panel">
+      <div class="card">
+        <h2>Chunk Size &amp; Overlap Experiment</h2>
+        <p class="muted">Comparison of four <code>RecursiveCharacterTextSplitter</code> configurations evaluated on the DriftGuard test query set (Hit@3, MRR, and total chunk count).</p>
+        <div class="image-grid">
+          <figure>
+            <img src="/assets/chunking_experiment.png" alt="Chunking experiment chart" />
+            <figcaption>Chunking configuration impact on Hit@3 and MRR</figcaption>
+          </figure>
+          <figure>
+            <img src="/assets/retrieval_metrics.png" alt="Retrieval mode comparison chart" />
+            <figcaption>Vector-only vs. BM25-only vs. Hybrid RRF retrieval</figcaption>
+          </figure>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Config</th>
+                <th>Chunk Size</th>
+                <th>Overlap</th>
+                <th>Chunks</th>
+                <th>Hit@3</th>
+                <th>MRR</th>
+              </tr>
+            </thead>
+            <tbody id="experimentsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARCHITECTURE TAB -->
+    <section id="tab-architecture" class="panel">
+      <div class="card">
+        <h2>RAG Pipeline Architecture</h2>
+        <p class="muted">End-to-end LangChain pipeline combining FAISS semantic search, BM25 keyword search, Reciprocal Rank Fusion, metadata filtering, and switchable LLM fallback.</p>
+        <figure class="arch-figure">
+          <img src="/assets/architecture_diagram.png" alt="DriftGuard RAG Architecture Diagram" />
+        </figure>
+        <ol class="steps-list">
+          <li><strong>Ingestion:</strong> LangChain loaders read PDF, DOCX, TXT, and MD files, clean whitespace, and tag page numbers, categories, and API versions.</li>
+          <li><strong>Chunking:</strong> <code>RecursiveCharacterTextSplitter</code> splits pages into overlapping chunks (default 500 chars, 80 overlap) with unique <code>chunk_id</code>s.</li>
+          <li><strong>Embeddings &amp; Indexing:</strong> Local Hugging Face model <code>BAAI/bge-small-en-v1.5</code> encodes normalized 384-dim vectors stored in FAISS alongside a BM25 lexical index.</li>
+          <li><strong>Hybrid Retrieval (RRF):</strong> Each query runs semantic vector search and BM25 keyword search in parallel, applies optional version/category filters, and merges rankings with Reciprocal Rank Fusion (<code>k=60</code>).</li>
+          <li><strong>Grounding Guardrail:</strong> Queries whose top vector similarity falls below threshold are refused immediately instead of hallucinating.</li>
+          <li><strong>Prompting &amp; LLM Fallback:</strong> A LangChain <code>ChatPromptTemplate</code> enforces inline citations across a switchable chain: Gemini → Groq → Local Hugging Face (<code>Qwen2.5-1.5B-Instruct</code>) → extractive fallback.</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

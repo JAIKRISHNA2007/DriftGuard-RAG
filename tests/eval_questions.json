@@ -1,0 +1,122 @@
+[
+  {
+    "id": "Q01",
+    "type": "single_hop",
+    "question": "How did webhook signatures change in NovaPay API v3.0?",
+    "expected_source": "novapay_release_notes_v1_to_v3.pdf",
+    "expected_keywords": ["X-NovaPay-Signature-V3", "300 seconds", "HMAC-SHA256"],
+    "answerable": true
+  },
+  {
+    "id": "Q02",
+    "type": "single_hop",
+    "question": "What authentication mechanism is required for /v3/* endpoints?",
+    "expected_source": "novapay_release_notes_v1_to_v3.pdf",
+    "expected_keywords": ["OAuth2", "JWT", "X-NovaPay-Client-Id"],
+    "answerable": true
+  },
+  {
+    "id": "Q03",
+    "type": "keyword_exact",
+    "question": "What does CVE-2025-4189 affect and what is the remediation?",
+    "expected_source": "novapay_security_advisories.txt",
+    "expected_keywords": ["query parameter", "api_key", "2025-08-31"],
+    "answerable": true
+  },
+  {
+    "id": "Q04",
+    "type": "keyword_exact",
+    "question": "What error code is returned when Idempotency-Key is omitted in v3?",
+    "expected_source": "novapay_migration_guide_v3.docx",
+    "expected_keywords": ["E4007", "400"],
+    "answerable": true
+  },
+  {
+    "id": "Q05",
+    "type": "keyword_exact",
+    "question": "What happens if you reuse an Idempotency-Key with a different payload?",
+    "expected_source": "novapay_migration_guide_v3.docx",
+    "expected_keywords": ["E4093", "409", "24 hours"],
+    "answerable": true
+  },
+  {
+    "id": "Q06",
+    "type": "keyword_exact",
+    "question": "What warning code does offset pagination emit in v3.2?",
+    "expected_source": "novapay_release_notes_v1_to_v3.pdf",
+    "expected_keywords": ["W204", "cursor"],
+    "answerable": true
+  },
+  {
+    "id": "Q07",
+    "type": "single_hop",
+    "question": "What is the official sunset date for NovaPay API v2.x?",
+    "expected_source": "novapay_deprecation_policy.md",
+    "expected_keywords": ["2027-06-30", "Deprecated"],
+    "answerable": true
+  },
+  {
+    "id": "Q08",
+    "type": "single_hop",
+    "question": "Can Enterprise Tier customers extend the v2.x sunset date?",
+    "expected_source": "novapay_deprecation_policy.md",
+    "expected_keywords": ["90-day", "September 30, 2027", "60 days"],
+    "answerable": true
+  },
+  {
+    "id": "Q09",
+    "type": "version_diff",
+    "question": "How did rate limits change between v2.0 and v3.2 for Standard and Growth tiers?",
+    "expected_source": "novapay_release_notes_v1_to_v3.pdf",
+    "expected_keywords": ["300", "600", "1,200", "2,500"],
+    "answerable": true
+  },
+  {
+    "id": "Q10",
+    "type": "security",
+    "question": "When did NovaPay drop support for TLS 1.0 and TLS 1.1?",
+    "expected_source": "novapay_security_advisories.txt",
+    "expected_keywords": ["2026-04-01", "TLS 1.2"],
+    "answerable": true
+  },
+  {
+    "id": "Q11",
+    "type": "keyword_exact",
+    "question": "What does error code E4295 indicate?",
+    "expected_source": "novapay_release_notes_v1_to_v3.pdf",
+    "expected_keywords": ["burst protection", "429"],
+    "answerable": true
+  },
+  {
+    "id": "Q12",
+    "type": "single_hop",
+    "question": "How long do webhook signing secrets overlap during dual-secret rotation?",
+    "expected_source": "novapay_security_advisories.txt",
+    "expected_keywords": ["48 hours", "180 days"],
+    "answerable": true
+  },
+  {
+    "id": "Q13",
+    "type": "out_of_scope",
+    "question": "Does NovaPay support GraphQL subscriptions in the Tokyo region?",
+    "expected_source": null,
+    "expected_keywords": [],
+    "answerable": false
+  },
+  {
+    "id": "Q14",
+    "type": "out_of_scope",
+    "question": "What are the transaction fee percentages for debit cards in Japan?",
+    "expected_source": null,
+    "expected_keywords": [],
+    "answerable": false
+  },
+  {
+    "id": "Q15",
+    "type": "out_of_scope",
+    "question": "How do I configure Face ID biometric checkout in the Swift iOS SDK?",
+    "expected_source": null,
+    "expected_keywords": [],
+    "answerable": false
+  }
+]
