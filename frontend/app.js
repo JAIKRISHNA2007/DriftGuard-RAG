@@ -1,113 +1,135 @@
-// DriftGuard client script (vanilla JS, zero build step)
+// DriftGuard single-page client (vanilla JS, zero build step)
 
-const tabs = document.querySelectorAll(".tab");
-const panels = document.querySelectorAll(".panel");
+const healthDot = document.getElementById("healthDot");
+const healthText = document.getElementById("healthText");
+const queryForm = document.getElementById("queryForm");
+const questionInput = document.getElementById("questionInput");
+const askBtn = document.getElementById("askBtn");
+const errorBanner = document.getElementById("errorBanner");
+const answerSection = document.getElementById("answerSection");
+const chunksDrawer = document.getElementById("chunksDrawer");
 
-tabs.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    tabs.forEach((t) => t.classList.remove("active"));
-    panels.forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
-  });
-});
+const versionSelect = document.getElementById("versionSelect");
+const categorySelect = document.getElementById("categorySelect");
+const retrievalSelect = document.getElementById("retrievalSelect");
+const providerSelect = document.getElementById("providerSelect");
+const activeFiltersHint = document.getElementById("activeFiltersHint");
+
+const uploadForm = document.getElementById("uploadForm");
+const fileInput = document.getElementById("fileInput");
+const uploadBtn = document.getElementById("uploadBtn");
+const uploadMessage = document.getElementById("uploadMessage");
+const documentsList = document.getElementById("documentsList");
 
 function escapeHtml(str) {
   return String(str ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
-function formatBytes(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+function formatAnswer(text) {
+  const escaped = escapeHtml(text || "").trim();
+  if (!escaped) return "";
+
+  const formatInline = (line) =>
+    line
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+
+  return escaped
+    .split(/\n{2,}/)
+    .map((block) => `<p>${block.split("\n").map(formatInline).join("<br />")}</p>`)
+    .join("");
 }
+
+function showError(message) {
+  errorBanner.textContent = message;
+  errorBanner.classList.remove("hidden");
+}
+
+function clearError() {
+  errorBanner.textContent = "";
+  errorBanner.classList.add("hidden");
+}
+
+function updateFiltersHint() {
+  const active = [];
+  if (versionSelect.value !== "all") active.push(versionSelect.value);
+  if (categorySelect.value !== "all") active.push(categorySelect.value.replace("_", " "));
+  if (retrievalSelect.value !== "hybrid") active.push(retrievalSelect.value);
+  if (providerSelect.value !== "auto") active.push(providerSelect.value);
+  activeFiltersHint.textContent = active.join(" · ");
+}
+
+[versionSelect, categorySelect, retrievalSelect, providerSelect].forEach((el) => {
+  el.addEventListener("change", updateFiltersHint);
+});
 
 async function loadHealth() {
-  const el = document.getElementById("healthStatus");
   try {
     const res = await fetch("/api/health");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    el.textContent = `${data.documents_indexed} docs · ${data.chunks_indexed} chunks indexed`;
+    healthDot.className = "status-dot online";
+    healthText.textContent = `${data.documents_indexed} docs · ${data.chunks_indexed} chunks`;
   } catch {
-    el.textContent = "Server unreachable";
+    healthDot.className = "status-dot offline";
+    healthText.textContent = "Server unreachable";
   }
 }
 
 async function loadDocuments() {
-  const tbody = document.getElementById("documentsTableBody");
-  const res = await fetch("/api/documents");
-  const data = await res.json();
-  tbody.innerHTML = data.documents
-    .map(
-      (d) => `
-      <tr>
-        <td>${escapeHtml(d.filename)}</td>
-        <td><code>${escapeHtml(d.file_type.toUpperCase())}</code></td>
-        <td>${escapeHtml(d.doc_category)}</td>
-        <td>${escapeHtml((d.api_versions || []).join(", "))}</td>
-        <td>${escapeHtml(d.pages_loaded)}</td>
-        <td>${escapeHtml(formatBytes(d.size_bytes))}</td>
-      </tr>`
-    )
-    .join("");
-}
-
-async function loadProviders() {
-  const list = document.getElementById("providersList");
-  const res = await fetch("/api/providers");
-  const data = await res.json();
-  list.innerHTML = data.providers
-    .map((p) => {
-      const state = p.configured ? "Ready" : "Not configured";
-      return `<li><strong>${escapeHtml(p.label)}</strong> — ${state} (${escapeHtml(p.mode)})</li>`;
-    })
-    .join("");
-}
-
-async function loadExperiments() {
-  const tbody = document.getElementById("experimentsTableBody");
-  const res = await fetch("/api/experiments/chunking");
-  const data = await res.json();
-  if (!data.available || !data.results.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="muted">Run experiments/chunking_experiment.py to generate metrics.</td></tr>`;
-    return;
+  try {
+    const res = await fetch("/api/documents");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const docs = data.documents || [];
+    if (!docs.length) {
+      documentsList.innerHTML = `<li><span>No documents indexed</span></li>`;
+      return;
+    }
+    documentsList.innerHTML = docs
+      .map((d) => {
+        const type = d.file_type ? d.file_type.toUpperCase() : "";
+        return `<li><span>${escapeHtml(d.filename)}</span><span class="doc-meta">${escapeHtml(type)}</span></li>`;
+      })
+      .join("");
+  } catch {
+    documentsList.innerHTML = `<li><span>Unable to load document list</span></li>`;
   }
-  tbody.innerHTML = data.results
-    .map(
-      (r) => `
-      <tr>
-        <td><strong>${escapeHtml(r.label)}</strong></td>
-        <td>${escapeHtml(r.chunk_size)}</td>
-        <td>${escapeHtml(r.chunk_overlap)}</td>
-        <td>${escapeHtml(r.num_chunks)}</td>
-        <td>${(r.hit_at_3 * 100).toFixed(1)}%</td>
-        <td>${r.mrr.toFixed(3)}</td>
-      </tr>`
-    )
-    .join("");
 }
 
 // Example chips
 document.querySelectorAll(".chip").forEach((chip) => {
   chip.addEventListener("click", () => {
-    document.getElementById("questionInput").value = chip.dataset.q;
-    document.getElementById("questionInput").focus();
+    questionInput.value = chip.dataset.q || "";
+    questionInput.focus();
   });
 });
 
-// Query submit
-document.getElementById("queryForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const question = document.getElementById("questionInput").value.trim();
-  if (!question) return;
+// Ctrl+Enter / Cmd+Enter submits query
+questionInput.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    e.preventDefault();
+    queryForm.requestSubmit();
+  }
+});
 
-  const btn = document.getElementById("askBtn");
-  btn.disabled = true;
-  btn.textContent = "Searching...";
+// Query submission
+queryForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const question = questionInput.value.trim();
+  if (!question) {
+    questionInput.focus();
+    return;
+  }
+
+  clearError();
+  askBtn.disabled = true;
+  askBtn.textContent = "Asking...";
 
   try {
     const res = await fetch("/api/query", {
@@ -115,111 +137,107 @@ document.getElementById("queryForm").addEventListener("submit", async (e) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         question,
-        retrieval_mode: document.getElementById("retrievalSelect").value,
-        provider: document.getElementById("providerSelect").value,
-        api_version: document.getElementById("versionSelect").value,
-        doc_category: document.getElementById("categorySelect").value,
+        retrieval_mode: retrievalSelect.value,
+        provider: providerSelect.value,
+        api_version: versionSelect.value,
+        doc_category: categorySelect.value,
       }),
     });
     const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
     renderAnswer(data);
   } catch (err) {
-    alert("Failed to query the RAG backend: " + err.message);
+    showError(`Could not run query: ${err.message}`);
   } finally {
-    btn.disabled = false;
-    btn.textContent = "Ask";
+    askBtn.disabled = false;
+    askBtn.textContent = "Ask";
   }
 });
 
 function renderAnswer(data) {
-  const section = document.getElementById("answerSection");
-  section.classList.remove("hidden");
+  answerSection.classList.remove("hidden");
+  chunksDrawer.removeAttribute("open");
 
   const badge = document.getElementById("confidenceBadge");
-  badge.textContent = data.confidence;
+  badge.textContent = data.confidence || "UNKNOWN";
   badge.className = "badge";
   if (data.confidence === "GROUNDED") badge.classList.add("grounded");
   else if (data.confidence === "PARTIAL") badge.classList.add("partial");
   else badge.classList.add("refused");
 
-  document.getElementById("providerMeta").textContent =
-    `Provider: ${data.provider_used} · Mode: ${data.retrieval_mode} · Top vec sim: ${data.top_vector_score}`;
-  document.getElementById("latencyMeta").textContent =
-    `Retrieval: ${data.latency_ms.retrieval} ms · Total: ${data.latency_ms.total} ms`;
+  const metaParts = [];
+  if (data.provider_used) metaParts.push(data.provider_used);
+  if (data.latency_ms && data.latency_ms.total != null) metaParts.push(`${data.latency_ms.total} ms`);
+  document.getElementById("answerMeta").textContent = metaParts.join(" · ");
 
-  document.getElementById("answerBody").textContent = data.answer;
+  document.getElementById("answerBody").innerHTML = formatAnswer(data.answer);
 
-  const cites = document.getElementById("citationsRow");
+  const citationsRow = document.getElementById("citationsRow");
   if (data.citations && data.citations.length) {
-    cites.innerHTML = data.citations
+    citationsRow.innerHTML = data.citations
       .map(
-        (c) =>
-          `<span class="cite-pill">${escapeHtml(c.filename)} · p.${escapeHtml(c.page)}</span>`
+        (c) => `<span class="cite-pill">${escapeHtml(c.filename)} · p.${escapeHtml(c.page)}</span>`
       )
       .join("");
   } else {
-    cites.innerHTML = `<span class="meta-text">No supporting sources passed the grounding threshold.</span>`;
+    citationsRow.innerHTML = `<span class="no-citations">No citations above grounding threshold.</span>`;
   }
 
-  document.getElementById("chunkCount").textContent = data.retrieved_chunks.length;
+  const chunks = data.retrieved_chunks || [];
+  document.getElementById("chunkCount").textContent = String(chunks.length);
   const tbody = document.getElementById("evidenceTableBody");
-  tbody.innerHTML = data.retrieved_chunks
+  tbody.innerHTML = chunks
     .map((ch) => {
       const vecText = ch.vector_rank != null ? `#${ch.vector_rank} (${ch.vector_score})` : "—";
       const bm25Text = ch.bm25_rank != null ? `#${ch.bm25_rank}` : "—";
-      const snippet = ch.content.length > 210 ? ch.content.slice(0, 210) + "..." : ch.content;
+      const matchedBy = (ch.matched_by || []).join(" + ") || "—";
+      const content = String(ch.content || "");
+      const snippet = content.length > 220 ? `${content.slice(0, 220)}...` : content;
       return `
         <tr>
-          <td>${escapeHtml(ch.filename)}</td>
-          <td>p.${escapeHtml(ch.page)}</td>
-          <td>${escapeHtml((ch.matched_by || []).join(" + "))}</td>
-          <td>${escapeHtml(vecText)}</td>
-          <td>${escapeHtml(bm25Text)}</td>
-          <td>${escapeHtml(ch.rrf_score)}</td>
+          <td class="source-cell">${escapeHtml(ch.filename)}</td>
+          <td class="mono">p.${escapeHtml(ch.page)}</td>
+          <td class="mono">${escapeHtml(matchedBy)}</td>
+          <td class="mono">${escapeHtml(vecText)}</td>
+          <td class="mono">${escapeHtml(bm25Text)}</td>
+          <td class="mono">${escapeHtml(ch.rrf_score)}</td>
           <td class="excerpt-cell">${escapeHtml(snippet)}</td>
         </tr>`;
     })
     .join("");
 }
 
-// File upload
-document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+// Upload document
+uploadForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const input = document.getElementById("fileInput");
-  const msg = document.getElementById("uploadMessage");
-  if (!input.files.length) return;
+  if (!fileInput.files.length) return;
 
   const formData = new FormData();
-  formData.append("file", input.files[0]);
-  msg.textContent = "Uploading and rebuilding index...";
+  formData.append("file", fileInput.files[0]);
+
+  uploadBtn.disabled = true;
+  uploadBtn.textContent = "Uploading...";
+  uploadMessage.className = "upload-message";
+  uploadMessage.textContent = "Indexing document...";
 
   try {
     const res = await fetch("/api/upload", { method: "POST", body: formData });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Upload failed");
-    msg.textContent = `Indexed ${data.filename}. Corpus now has ${data.documents_indexed} docs (${data.chunks_indexed} chunks).`;
-    input.value = "";
+    uploadMessage.className = "upload-message ok";
+    uploadMessage.textContent = `Indexed ${data.filename} (${data.documents_indexed} docs · ${data.chunks_indexed} chunks).`;
+    fileInput.value = "";
     await Promise.all([loadHealth(), loadDocuments()]);
   } catch (err) {
-    msg.textContent = `Error: ${err.message}`;
-  }
-});
-
-document.getElementById("reindexBtn").addEventListener("click", async () => {
-  const msg = document.getElementById("uploadMessage");
-  msg.textContent = "Rebuilding FAISS and BM25 index...";
-  try {
-    const res = await fetch("/api/reindex", { method: "POST" });
-    const data = await res.json();
-    msg.textContent = `Index rebuilt: ${data.documents_indexed} docs (${data.chunks_indexed} chunks).`;
-    await Promise.all([loadHealth(), loadDocuments()]);
-  } catch (err) {
-    msg.textContent = `Error: ${err.message}`;
+    uploadMessage.className = "upload-message error";
+    uploadMessage.textContent = err.message;
+  } finally {
+    uploadBtn.disabled = false;
+    uploadBtn.textContent = "Upload";
   }
 });
 
 // Initial load
+updateFiltersHint();
 loadHealth();
 loadDocuments();
-loadProviders();
-loadExperiments();

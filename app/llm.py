@@ -73,7 +73,7 @@ def _build_groq():
 
 @lru_cache(maxsize=1)
 def _build_local_hf():
-    from langchain_huggingface import HuggingFacePipeline
+    from langchain_huggingface import ChatHuggingFace, HuggingFacePipeline
     from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
 
     tokenizer = AutoTokenizer.from_pretrained(LOCAL_HF_MODEL)
@@ -82,11 +82,12 @@ def _build_local_hf():
         "text-generation",
         model=model,
         tokenizer=tokenizer,
-        max_new_tokens=320,
+        max_new_tokens=220,
         do_sample=False,
         return_full_text=False,
     )
-    return HuggingFacePipeline(pipeline=gen_pipe)
+    hf_pipe = HuggingFacePipeline(pipeline=gen_pipe)
+    return ChatHuggingFace(llm=hf_pipe)
 
 
 def get_llm_candidates(preferred: str = "auto") -> list[tuple[str, Any]]:

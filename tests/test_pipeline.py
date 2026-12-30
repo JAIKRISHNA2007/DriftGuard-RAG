@@ -89,7 +89,7 @@ def test_fastapi_endpoints():
         )
         assert r_query.status_code == 200
         payload = r_query.json()
-        assert "2027-06-30" in payload["answer"]
+        assert "2027-06-30" in payload["answer"] or "June 30, 2027" in payload["answer"]
         assert payload["citations"]
 
         r_home = client.get("/")

@@ -151,6 +151,10 @@ driftguard-rag/
 └── README.md
 ```
 
-## Notes for Adding Application Screenshots
+## Application Screenshots
 
-Before submitting your GitHub repository link, start the app locally (`uvicorn app.main:app --reload`), open `http://127.0.0.1:8000`, capture 2–3 screenshots (the `Ask` tab with an evidence table open, the `Documents` tab, and the `Experiments` tab), save them under `docs/assets/`, and link them from this README.
+### Home — Minimalist Single-Page Dark UI
+![DriftGuard Home UI](docs/assets/ui_home.png)
+
+### Grounded Answer, Filters & Citations
+![DriftGuard Answer UI](docs/assets/ui_answer.png)
